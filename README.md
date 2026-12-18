@@ -19,6 +19,15 @@ The trained model is optional. Without it Pilot falls back to `qwen4:latest` and
 startup, so you can try Pilot before training anything; a model you name with `--model` or `PILOT_MODEL` is
 never replaced.
 
+To install it, download the adapter from Hugging Face,
+[BoatAngle/qwen4-pilot-r5half](https://huggingface.co/BoatAngle/qwen4-pilot-r5half), and add it to Ollama (this needs
+a Python with `mlx`; it leaves `qwen4:latest` as it is):
+
+```bash
+hf download BoatAngle/qwen4-pilot-r5half --local-dir ~/qwen4-pilot-r5half
+python train/export_ollama.py ~/qwen4-pilot-r5half qwen4-pilot:r5half --strength 0.5
+```
+
 Then, from a copy of this repository:
 
 ```bash
