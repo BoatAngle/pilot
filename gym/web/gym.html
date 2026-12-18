@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gym</title>
+<style>
+  body { font: 15px -apple-system, system-ui, sans-serif; margin: 0; color: #1d1d1f; background: #f5f5f7; }
+  header { background: #fff; border-bottom: 1px solid #ddd; padding: 10px 20px; display: flex; gap: 16px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  main { padding: 20px; max-width: 900px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 2px #0001; }
+  label { display: block; margin: 8px 0 4px; }
+  input[type=text], input[type=email], input[type=search], input[type=number], select, textarea { font: inherit; padding: 6px 8px; border: 1px solid #bbb; border-radius: 6px; min-width: 240px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #999; background: #fff; cursor: pointer; }
+  button.primary { background: #0071e3; color: #fff; border-color: #0071e3; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  .done { text-decoration: line-through; color: #888; }
+  [role=tablist] button[aria-selected=true] { background: #0071e3; color: #fff; }
+  .switch { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+  .modal-back { position: fixed; inset: 0; background: #0005; display: flex; align-items: center; justify-content: center; }
+  .modal { background: #fff; padding: 20px; border-radius: 12px; min-width: 340px; }
+  .row { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+  .msg { padding: 8px; border-bottom: 1px solid #eee; display: flex; gap: 10px; align-items: center; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: #222; color: #fff; padding: 10px 14px; border-radius: 8px; }
+  .menu { position: absolute; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 4px; box-shadow: 0 4px 16px #0002; }
+  .menu [role=menuitem] { display: block; width: 100%; text-align: left; border: 0; }
+</style>
+</head>
+<body>
+<header><h1 id="apptitle">Gym</h1><span id="sub"></span></header>
+<main id="main"></main>
+<script src="/more.js"></script>
+<script>
+// Practice web apps for Pilot. Data comes in ?d=<base64 JSON>; state is read back by the gym via DevTools.
+const P = new URLSearchParams(location.search);
+const SCENE = P.get('scene');
+const D = P.get('d') ? JSON.parse(decodeURIComponent(escape(atob(P.get('d'))))) : {};
+const S = (window.__gym = { scene: SCENE, state: {} });
+const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+const main = document.getElementById('main');
+const title = (t, sub = '') => { document.title = t; document.getElementById('apptitle').textContent = t; document.getElementById('sub').textContent = sub; };
+const toast = (t) => { const e = $(`<div class="toast" role="status">${t}</div>`); document.body.append(e); setTimeout(() => e.remove(), 2500); };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+const scenes = {
+  signup() {
+    title('Create account', 'Acme Cloud');
+    S.state = { submitted: null };
+    main.append($(`<form class="card" id="f">
+      <label for="name">Full name</label><input id="name" type="text" autocomplete="off">
+      <label for="email">Email</label><input id="email" type="email" autocomplete="off">
+      <label for="country">Country</label><select id="country"><option value="">Choose…</option>${D.countries.map((c) => `<option>${c}</option>`).join('')}</select>
+      <fieldset style="border:0;padding:0;margin-top:10px"><legend>Plan</legend>
+        ${['Free', 'Pro', 'Team'].map((p) => `<label style="display:inline-block;margin-right:14px"><input type="radio" name="plan" value="${p}" ${p === 'Free' ? 'checked' : ''}> ${p}</label>`).join('')}
+      </fieldset>
+      <label><input type="checkbox" id="news" checked> Send me the newsletter</label>
+      <p><button class="primary" type="submit">Create account</button></p>
+    </form>`));
+    document.getElementById('f').onsubmit = (e) => {
+      e.preventDefault();
+      const v = (id) => document.getElementById(id).value;
+      S.state.submitted = { name: v('name'), email: v('email'), country: v('country'), plan: document.querySelector('[name=plan]:checked').value, newsletter: document.getElementById('news').checked };
+      main.innerHTML = `<div class="card"><h2>Welcome, ${esc(S.state.submitted.name)}!</h2><p>Your account is ready.</p></div>`;
+    };
+  },
+
+  todo() {
+    title('Tasks', `${D.items.length} items`);
+    S.state = { items: D.items.map((t) => ({ text: t, done: false })) };
+    const card = $(`<div class="card"><div class="row"><input id="new" type="text" placeholder="New task" aria-label="New task"><button id="add">Add</button></div><ul id="list" style="list-style:none;padding:0"></ul>
+      <div class="row"><span>Show:</span><button data-f="all" aria-pressed="true">All</button><button data-f="open" aria-pressed="false">Open</button><button data-f="done" aria-pressed="false">Completed</button></div></div>`);
+    main.append(card);
+    let filter = 'all';
+    const render = () => {
+      const ul = card.querySelector('#list'); ul.innerHTML = '';
+      S.state.items.forEach((it, i) => {
+        if ((filter === 'open' && it.done) || (filter === 'done' && !it.done)) return;
+        const li = $(`<li class="row"><input type="checkbox" aria-label="Done: ${esc(it.text)}" ${it.done ? 'checked' : ''}><span class="${it.done ? 'done' : ''}">${esc(it.text)}</span><button aria-label="Delete ${esc(it.text)}">🗑</button></li>`);
+        li.querySelector('input').onchange = (e) => { it.done = e.target.checked; render(); };
+        li.querySelector('button').onclick = () => { S.state.items.splice(i, 1); render(); };
+        ul.append(li);
+      });
+      document.getElementById('sub').textContent = `${S.state.items.filter((x) => !x.done).length} open`;
+    };
+    const add = () => { const v = card.querySelector('#new').value.trim(); if (v) { S.state.items.push({ text: v, done: false }); card.querySelector('#new').value = ''; render(); } };
+    card.querySelector('#add').onclick = add;
+    card.querySelector('#new').onkeydown = (e) => { if (e.key === 'Enter') add(); };
+    card.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; card.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); }));
+    render();
+  },
+
+  settings() {
+    title('Settings', 'Preferences');
+    const saved = { email: true, push: false, sms: false, theme: 'System', language: 'English', analytics: true, profile: 'Public' };
+    S.state = { saved: { ...saved } };
+    const cur = { ...saved };
+    const card = $(`<div class="card"><div role="tablist" class="row">
+      <button role="tab" aria-selected="true" data-t="general">General</button><button role="tab" aria-selected="false" data-t="notifications">Notifications</button><button role="tab" aria-selected="false" data-t="privacy">Privacy</button></div>
+      <div role="tabpanel" id="panel"></div><p><button class="primary" id="save">Save changes</button> <span id="dirty"></span></p></div>`);
+    main.append(card);
+    const sw = (k, label) => `<div class="switch"><button role="switch" aria-checked="${cur[k]}" data-k="${k}" aria-label="${label}">${cur[k] ? 'On' : 'Off'}</button><span>${label}</span></div>`;
+    const sel = (k, label, opts) => `<label for="${k}">${label}</label><select id="${k}" data-k="${k}">${opts.map((o) => `<option ${o === cur[k] ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+    const tabs = {
+      general: () => sel('theme', 'Theme', ['System', 'Light', 'Dark']) + sel('language', 'Language', ['English', 'French', 'German', 'Spanish', 'Japanese']),
+      notifications: () => sw('email', 'Email notifications') + sw('push', 'Push notifications') + sw('sms', 'Text message alerts'),
+      privacy: () => sw('analytics', 'Share usage analytics') + sel('profile', 'Profile visibility', ['Public', 'Friends', 'Only me']),
+    };
+    const show = (t) => {
+      card.querySelectorAll('[role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === t)));
+      const p = card.querySelector('#panel'); p.innerHTML = tabs[t]();
+      p.querySelectorAll('[role=switch]').forEach((b) => (b.onclick = () => { cur[b.dataset.k] = !cur[b.dataset.k]; show(t); dirty(); }));
+      p.querySelectorAll('select').forEach((s) => (s.onchange = () => { cur[s.dataset.k] = s.value; dirty(); }));
+    };
+    const dirty = () => { card.querySelector('#dirty').textContent = JSON.stringify(cur) === JSON.stringify(S.state.saved) ? '' : 'Unsaved changes'; };
+    card.querySelectorAll('[role=tab]').forEach((b) => (b.onclick = () => show(b.dataset.t)));
+    card.querySelector('#save').onclick = () => { S.state.saved = { ...cur }; dirty(); toast('Settings saved'); };
+    show('general');
+  },
+
+  contacts() {
+    title('Contacts', `${D.people.length} people`);
+    S.state = { people: D.people };
+    const card = $(`<div class="card"><input type="search" id="q" placeholder="Search contacts" aria-label="Search contacts">
+      <table><thead><tr><th><button id="sortn">Name ↕</button></th><th>Phone</th><th>City</th><th>Team</th></tr></thead><tbody id="tb"></tbody></table></div>`);
+    main.append(card);
+    let asc = true;
+    const render = () => {
+      const q = card.querySelector('#q').value.toLowerCase();
+      const rows = D.people.filter((p) => !q || Object.values(p).join(' ').toLowerCase().includes(q)).sort((a, b) => (asc ? 1 : -1) * a.name.localeCompare(b.name));
+      card.querySelector('#tb').innerHTML = rows.map((p) => `<tr><td>${esc(p.name)}</td><td>${p.phone}</td><td>${p.city}</td><td>${p.team}</td></tr>`).join('');
+    };
+    card.querySelector('#q').oninput = render;
+    card.querySelector('#sortn').onclick = () => { asc = !asc; render(); };
+    render();
+  },
+
+  booking() {
+    title('Book a table', 'Bistro Lumière');
+    S.state = { booked: null };
+    let step = 1; const b = { day: '', time: '', guests: 2, extras: [] };
+    const card = $(`<div class="card"></div>`); main.append(card);
+    const render = () => {
+      if (step === 1) card.innerHTML = `<h2>Step 1 of 3: When</h2><label for="day">Day</label><select id="day"><option value="">Pick a day…</option>${D.days.map((d) => `<option ${d === b.day ? 'selected' : ''}>${d}</option>`).join('')}</select>
+        <label for="time">Time</label><select id="time"><option value="">Pick a time…</option>${D.times.map((t) => `<option ${t === b.time ? 'selected' : ''}>${t}</option>`).join('')}</select><p><button class="primary" id="next">Next</button></p>`;
+      if (step === 2) card.innerHTML = `<h2>Step 2 of 3: Party</h2><div class="row"><span>Guests</span><button id="minus" aria-label="Fewer guests">−</button><span id="g" aria-live="polite">${b.guests}</span><button id="plus" aria-label="More guests">+</button></div>
+        ${D.extras.map((x) => `<label><input type="checkbox" value="${x}" ${b.extras.includes(x) ? 'checked' : ''}> ${x}</label>`).join('')}<p><button id="back">Back</button> <button class="primary" id="next">Next</button></p>`;
+      if (step === 3) card.innerHTML = `<h2>Step 3 of 3: Confirm</h2><p>${b.day} at ${b.time}, ${b.guests} guests${b.extras.length ? ', ' + b.extras.join(', ') : ''}</p><p><button id="back">Back</button> <button class="primary" id="confirm">Confirm booking</button></p>`;
+      if (step === 4) card.innerHTML = `<h2>Booked!</h2><p>See you ${b.day} at ${b.time}.</p>`;
+      const on = (id, f) => { const e = card.querySelector('#' + id); if (e) e.onclick = f; };
+      card.querySelector('#day')?.addEventListener('change', (e) => (b.day = e.target.value));
+      card.querySelector('#time')?.addEventListener('change', (e) => (b.time = e.target.value));
+      card.querySelectorAll('input[type=checkbox]').forEach((c) => (c.onchange = () => { b.extras = [...card.querySelectorAll('input[type=checkbox]:checked')].map((x) => x.value); }));
+      on('minus', () => { b.guests = Math.max(1, b.guests - 1); render(); });
+      on('plus', () => { b.guests = Math.min(12, b.guests + 1); render(); });
+      on('next', () => { if (step === 1 && (!b.day || !b.time)) return toast('Pick a day and a time'); step++; render(); });
+      on('back', () => { step--; render(); });
+      on('confirm', () => { S.state.booked = { ...b, extras: [...b.extras].sort() }; step = 4; render(); });
+    };
+    render();
+  },
+
+  mail() {
+    title('Inbox', 'Gym Mail');
+    S.state = { msgs: D.msgs.map((m, i) => ({ ...m, id: i, folder: 'Inbox', starred: false, read: false })) };
+    const card = $(`<div class="card"><div class="row"><label for="folder" style="margin:0">Folder</label><select id="folder"><option>Inbox</option><option>Work</option><option>Personal</option><option>Archive</option></select></div><div id="list"></div><div id="view"></div></div>`);
+    main.append(card);
+    let folder = 'Inbox', open = null;
+    const render = () => {
+      const list = card.querySelector('#list');
+      const ms = S.state.msgs.filter((m) => m.folder === folder);
+      list.innerHTML = ms.length ? '' : '<p>No messages.</p>';
+      ms.forEach((m) => {
+        const row = $(`<div class="msg"><button aria-label="${m.starred ? 'Unstar' : 'Star'} message from ${esc(m.from)}">${m.starred ? '★' : '☆'}</button><button class="open" style="border:0;text-align:left;flex:1">${m.read ? '' : '● '}<b>${esc(m.from)}</b> — ${esc(m.subject)}</button></div>`);
+        row.querySelector('button').onclick = () => { m.starred = !m.starred; render(); };
+        row.querySelector('.open').onclick = () => { open = m.id; m.read = true; render(); };
+        list.append(row);
+      });
+      const m = S.state.msgs.find((x) => x.id === open && x.folder === folder);
+      card.querySelector('#view').innerHTML = m ? `<div class="card" style="background:#fafafa"><h3>${esc(m.subject)}</h3><p>From ${esc(m.from)}</p><p>${esc(m.body)}</p>
+        <div class="row"><button id="arch">Archive</button><label for="move" style="margin:0">Move to</label><select id="move"><option value="">Choose…</option><option>Work</option><option>Personal</option></select><button id="unread">Mark as unread</button></div></div>` : '';
+      if (m) {
+        card.querySelector('#arch').onclick = () => { m.folder = 'Archive'; open = null; toast('Archived'); render(); };
+        card.querySelector('#move').onchange = (e) => { if (e.target.value) { m.folder = e.target.value; open = null; toast('Moved to ' + e.target.value); render(); } };
+        card.querySelector('#unread').onclick = () => { m.read = false; open = null; render(); };
+      }
+    };
+    card.querySelector('#folder').onchange = (e) => { folder = e.target.value; open = null; render(); };
+    render();
+  },
+
+  shop() {
+    title('Shop', 'Corner Store');
+    S.state = { cart: {} };
+    const card = $(`<div class="card"><div class="row"><label for="cat" style="margin:0">Category</label><select id="cat"><option>All</option>${[...new Set(D.products.map((p) => p.cat))].map((c) => `<option>${c}</option>`).join('')}</select><button id="cartbtn">Cart (0)</button></div><div id="grid"></div><div id="cartview"></div></div>`);
+    main.append(card);
+    let cat = 'All', showCart = false;
+    const render = () => {
+      const g = card.querySelector('#grid'); g.innerHTML = '';
+      D.products.filter((p) => cat === 'All' || p.cat === cat).forEach((p) => {
+        const row = $(`<div class="row"><span style="width:180px">${esc(p.name)}</span><span style="width:70px">$${p.price.toFixed(2)}</span><label style="margin:0">Qty <input type="number" min="1" max="9" value="1" aria-label="Quantity of ${esc(p.name)}" style="min-width:0;width:50px"></label><button aria-label="Add ${esc(p.name)} to cart">Add to cart</button></div>`);
+        row.querySelector('button').onclick = () => { const q = +row.querySelector('input').value || 1; S.state.cart[p.name] = (S.state.cart[p.name] || 0) + q; toast(`Added ${q} × ${p.name}`); render(); };
+        g.append(row);
+      });
+      const n = Object.values(S.state.cart).reduce((a, b) => a + b, 0);
+      card.querySelector('#cartbtn').textContent = `Cart (${n})`;
+      const cv = card.querySelector('#cartview');
+      cv.innerHTML = showCart ? `<h3>Cart</h3>${Object.entries(S.state.cart).map(([k, v]) => `<div class="row"><span style="width:180px">${esc(k)}</span><span>× ${v}</span><button data-r="${esc(k)}" aria-label="Remove ${esc(k)}">Remove</button></div>`).join('') || '<p>Empty</p>'}` : '';
+      cv.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { delete S.state.cart[b.dataset.r]; render(); }));
+    };
+    card.querySelector('#cat').onchange = (e) => { cat = e.target.value; render(); };
+    card.querySelector('#cartbtn').onclick = () => { showCart = !showCart; render(); };
+    render();
+  },
+
+  events() {
+    title('Calendar', 'Week view');
+    S.state = { events: [...D.events] };
+    const card = $(`<div class="card"><p><button class="primary" id="new">New event</button></p><div id="list"></div></div>`);
+    main.append(card);
+    const render = () => { card.querySelector('#list').innerHTML = S.state.events.map((e) => `<div class="row"><b style="width:110px">${e.day}</b><span style="width:70px">${e.time}</span><span>${esc(e.title)}</span></div>`).join(''); };
+    card.querySelector('#new').onclick = () => {
+      const m = $(`<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-label="New event"><h3>New event</h3>
+        <label for="et">Title</label><input id="et" type="text"><label for="ed">Day</label><select id="ed">${D.days.map((d) => `<option>${d}</option>`).join('')}</select>
+        <label for="eh">Time</label><select id="eh">${D.times.map((t) => `<option>${t}</option>`).join('')}</select>
+        <p class="row"><button id="cancel">Cancel</button><button class="primary" id="ok">Add event</button></p></div></div>`);
+      document.body.append(m);
+      m.querySelector('#cancel').onclick = () => m.remove();
+      m.querySelector('#ok').onclick = () => { const t = m.querySelector('#et').value.trim(); if (!t) return toast('Title is required'); S.state.events.push({ title: t, day: m.querySelector('#ed').value, time: m.querySelector('#eh').value }); m.remove(); render(); };
+    };
+    render();
+  },
+
+  editor() {
+    title('Notes — Draft', 'Untitled');
+    S.state = { text: D.text, font: 'Regular', saved: null };
+    const card = $(`<div class="card"><div role="menubar" class="row" aria-label="Editor menu">
+      <button role="menuitem" aria-haspopup="true" id="mfile">File</button><button role="menuitem" aria-haspopup="true" id="mformat">Format</button></div>
+      <textarea id="ta" rows="8" style="width:95%" aria-label="Note text">${esc(D.text)}</textarea><p id="st"></p></div>`);
+    main.append(card);
+    const ta = card.querySelector('#ta');
+    ta.oninput = () => (S.state.text = ta.value);
+    const menu = (btn, items) => {
+      document.querySelectorAll('.menu').forEach((m) => m.remove());
+      const r = btn.getBoundingClientRect();
+      const m = $(`<div class="menu" role="menu" style="left:${r.left}px;top:${r.bottom + 4}px">${items.map(([t]) => `<button role="menuitem">${t}</button>`).join('')}</div>`);
+      m.querySelectorAll('button').forEach((b, i) => (b.onclick = () => { m.remove(); items[i][1](); }));
+      document.body.append(m);
+    };
+    card.querySelector('#mfile').onclick = (e) => menu(e.target, [['Save', () => { S.state.saved = ta.value; card.querySelector('#st').textContent = 'Saved'; }], ['Clear', () => { ta.value = ''; S.state.text = ''; }]]);
+    card.querySelector('#mformat').onclick = (e) => menu(e.target, [['Bold', () => (S.state.font = 'Bold')], ['Italic', () => (S.state.font = 'Italic')], ['Monospace', () => (S.state.font = 'Monospace')], ['Uppercase all', () => { ta.value = ta.value.toUpperCase(); S.state.text = ta.value; }]]);
+  },
+};
+
+// Report the state to the gym's server whenever it changes: checks then work in any browser.
+{ let sent = ''; const push = () => { const now = JSON.stringify(S.state); if (now !== sent) { sent = now; fetch('/state?run=' + P.get('run'), { method: 'POST', body: now }).catch(() => (sent = '')); } }; setInterval(push, 80); }
+if (window.EXTRA) Object.assign(scenes, window.EXTRA({ S, D, $, main, title, toast, esc }));
+(scenes[SCENE] || (() => { title('Gym'); main.textContent = 'Unknown scene'; }))();
+</script>
+</body>
+</html>

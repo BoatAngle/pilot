@@ -1,0 +1,20 @@
+{
+  "name": "pilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local, change-driven computer-use agent for macOS (Phase 1: text commands)",
+  "type": "module",
+  "bin": { "pilot": "src/index.ts" },
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "pilot": "node --disable-warning=ExperimentalWarning src/index.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build:sensor": "cd sensor && swift build -c release",
+    "ollama": "scripts/pilot-ollama.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

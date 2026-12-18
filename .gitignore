@@ -1,0 +1,23 @@
+# Results and logs of practice and training runs
+*-runs/
+runs/
+sandbox/
+vm-runs-v2/
+data/
+adapters/
+loop/
+*.jsonl
+*.log
+*.old
+
+# Build output and dependencies
+__pycache__/
+.build/
+node_modules/
+
+# Personal material
+notes/
+soundtrack/
+
+# Machine-specific state
+vm/.ip
